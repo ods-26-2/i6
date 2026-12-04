@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from collections import defaultdict
 
 import numpy as np
-from pyzbar.pyzbar import decode
+from pyzbar.pyzbar import decode, ZBarSymbol
 from confluent_kafka import Producer
 
 
@@ -456,7 +456,11 @@ def detectar_e_decodificar(frame):
         | cv2.THRESH_OTSU
     )
 
-    objetos = decode(binarizada)
+    # Limita a leitura aos tres formatos previstos no contrato I6.
+    objetos = decode(
+        binarizada,
+        symbols=[ZBarSymbol.QRCODE, ZBarSymbol.CODE128, ZBarSymbol.EAN13]
+    )
 
     resultados = []
 
@@ -1454,7 +1458,7 @@ def decodificar_pacote_p4r1(pacote):
         raise ValueError("Tamanho dos pixels incompatível com P4R1.")
     pixels = memoryview(pacote)[inicio:]
     if formato == "RG10":
-        # Mesma conversão usada em p4/scripts/p4_ler.sh.
+        # RAW10 alinhado nos bits superiores do uint16, conforme guia P4.
         raw16 = np.frombuffer(pixels, dtype="<u2").reshape(altura, largura)
         raw8 = (raw16 >> 8).astype(np.uint8)
         frame = cv2.cvtColor(raw8, cv2.COLOR_BayerRG2BGR)
