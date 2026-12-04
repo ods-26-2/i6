@@ -37,6 +37,7 @@ def ler_bool(nome, padrao=False):
 
 
 MODO_TESTE = ler_bool("I6_TEST_MODE", False)
+MOSTRAR_VIDEO = ler_bool("I6_SHOW_VIDEO", False)
 
 # Nova seleção explícita de fonte. Sem a variável, conserva o modo
 # teste direto se I6_TEST_MODE=true; caso contrário usa o P4 real.
@@ -1076,6 +1077,37 @@ def processar_frame(
         frame
     )
 
+    # Exibicao opcional para diagnostico, sem alterar o frame original.
+    if MOSTRAR_VIDEO:
+        imagem = frame.copy()
+
+        for item in leituras:
+            x1, y1, x2, y2 = item["bbox"]
+
+            cv2.rectangle(
+                imagem,
+                (x1, y1),
+                (x2, y2),
+                (0, 255, 0),
+                2
+            )
+
+        cv2.putText(
+            imagem,
+            f"{source_id} | Frame: {frame_index} | Codigos: {len(leituras)}",
+            (20, 35),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.8,
+            (0, 255, 0),
+            2
+        )
+
+        cv2.imshow(f"I6 - {source_id}", imagem)
+
+        if cv2.waitKey(1) & 0xFF == ord("q"):
+            raise KeyboardInterrupt
+
+
     leitura = escolher_leitura_estavel(
         source_id,
         session_id,
@@ -1424,7 +1456,7 @@ def decodificar_pacote_p4r1(pacote):
     if formato == "RG10":
         # Mesma conversão usada em p4/scripts/p4_ler.sh.
         raw16 = np.frombuffer(pixels, dtype="<u2").reshape(altura, largura)
-        raw8 = (raw16 >> 2).astype(np.uint8)
+        raw8 = (raw16 >> 8).astype(np.uint8)
         frame = cv2.cvtColor(raw8, cv2.COLOR_BayerRG2BGR)
     else:
         frame = np.frombuffer(pixels, dtype=np.uint8).reshape(altura, largura, 3)
@@ -1897,6 +1929,12 @@ def main():
         )
 
     finally:
+        if MOSTRAR_VIDEO:
+            try:
+                cv2.destroyAllWindows()
+            except cv2.error as erro:
+                print(f"[I6] falha ao fechar janelas: {erro}")
+
         if producer is not None:
             producer.flush(
                 10
